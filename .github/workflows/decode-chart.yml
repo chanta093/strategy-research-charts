@@ -1,0 +1,38 @@
+name: Decode incoming chart
+on:
+  push:
+    paths:
+      - "incoming/*.b64"
+  workflow_dispatch:
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode b64 charts and commit
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          decoded=0
+          for f in incoming/*.b64; do
+            name=$(basename "$f" .b64)
+            case "$name" in
+              *[!A-Za-z0-9._-]*) echo "skip unsafe name $f"; continue ;;
+            esac
+            mkdir -p charts
+            base64 -d "$f" > "charts/${name}"
+            file "charts/${name}" | grep -q "PNG image" || { echo "not a png: $name"; file "charts/${name}"; exit 1; }
+            git add "charts/${name}"
+            decoded=1
+          done
+          if [ "$decoded" -eq 0 ]; then
+            echo "nothing to decode"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git commit -m "Add decoded research chart from incoming/*.b64"; then
+            git push
+          fi
